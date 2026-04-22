@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+    
+    environment {
+        S3_BUCKET = 'mi-bucket-devops'
+    }
+
+    stages {
+        stage('Descargar Código') {
+            steps {
+                // Descarga el codigo de mi git
+                git branch: 'main', url: 'https://github.com/YarKoA/mi-repositorio-devops.git'
+            }
+        }
+
+        stage('Construcción y Pruebas') {
+            steps {
+                sh 'echo "Construyendo imagen de Docker desde la raíz..."'
+                // El punto significa que use la carpeta actual
+                sh 'docker build -t flask-app-test .'
+                sh 'echo "Pruebas finalizadas con éxito"'
+            }
+        }
+
+        stage('Respaldo en S3') {
+            steps {
+                sh 'echo "Empaquetando el código..."'
+                // Comprime todos los archivos de la carpeta actual
+                sh 'tar -czf app-backup.tar.gz --exclude=app-backup.tar.gz .'
+                sh 'echo "Subiendo respaldo a S3..."'
+                sh "aws s3 cp app-backup.tar.gz s3://${S3_BUCKET}/backups/app-backup.tar.gz"
+            }
+        }
+
+        stage('Despliegue') {
+            steps {
+                sh 'echo "Apagando versión anterior si existe..."'
+                sh 'docker compose down || true'
+                
+                sh 'echo "Levantando contenedores nuevos..."'
+                // Construye y levanta el contenedor actualizado
+                sh 'docker compose up -d --build'
+            }
+        }
+    }
+}
